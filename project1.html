@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Smart Campus Assistant</title>
+  <style>
+    :root{--bg:#f5faab;--card:white;--accent:#96f78d;--muted:#0f55a5;--glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box;font-family:Inter, system-ui, Arial, sans-serif}
+    body{margin:0;background:linear-gradient(180deg,#90dbed 0%, #081426 60%);color:#378fe7}
+    .app{max-width:1100px;margin:28px auto;padding:20px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    header{display:flex;align-items:center;gap:16px}
+    header h1{margin:0;font-size:20px}
+    .grid{display:grid;grid-template-columns:320px 1fr;gap:18px;margin-top:18px}
+    /* left panel */
+    .panel{background:var(--card);padding:14px;border-radius:10px}
+    .search{display:flex;gap:8px}
+    .search input{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit}
+    .kb-list{margin-top:12px;display:grid;gap:10px}
+    .kb-item{padding:10px;border-radius:8px;background:var(--glass);cursor:pointer}
+    .kb-item small{color:var(--muted)}
+    /* right */
+    .chat{display:flex;flex-direction:column;height:640px}
+    .messages{flex:1;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+    .msg{max-width:75%;padding:12px;border-radius:12px;line-height:1.35}
+    .msg.user{align-self:flex-end;background:linear-gradient(180deg,var(--accent),#073033)}
+    .msg.bot{align-self:flex-start;background:linear-gradient(180deg,#0b1320,#081322);border:1px solid rgba(42, 54, 226, 0.03)}
+    .meta{font-size:12px;color:var(--muted);margin-top:6px}
+    .composer{display:flex;gap:8px;padding:12px;border-top:1px solid rgba(255,255,255,0.02);background:transparent}
+    .composer input{flex:1;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit}
+    .btn{padding:10px 14px;border-radius:10px;border:0;background:var(--accent);color:#073033;cursor:pointer}
+    .mini{padding:6px 8px;font-size:13px}
+    .result-card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03)}
+    .row{display:flex;gap:8px;align-items:center}
+    .tag{font-size:12px;padding:4px 8px;border-radius:999px;background:rgba(255,255,255,0.02);color:var(--muted)}
+    footer{margin-top:14px;font-size:13px;color:var(--muted)}
+    /* small screens */
+    @media (max-width:900px){.grid{grid-template-columns:1fr}.panel{order:2}.chat{order:1}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect width="24" height="24" rx="6" fill="#0ea5a4"/><path d="M7 13h10M7 9h10" stroke="#022627" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <h1>Smart Campus Assistant</h1>
+        <div style="font-size:13px;color:var(--muted)">Ask about schedules, dining, library, administration & facilities</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <aside class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong>Campus Knowledgebase</strong>
+          <button class="btn mini" id="btn-reset">Reset</button>
+        </div>
+
+        <div class="kb-list" id="kb-list">
+          <!-- dynamically filled -->
+        </div>
+
+        <hr style="border:none;margin:12px 0;border-top:1px solid rgba(255,255,255,0.02)"/>
+        <div style="font-size:13px;color:var(--muted)">Quick actions</div>
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn mini" id="btn-schedule">Show Today's Schedule</button>
+          <button class="btn mini" id="btn-dining">Dining Menu</button>
+          <button class="btn mini" id="btn-library">Library Hours</button>
+        </div>
+
+        <div style="margin-top:12px;font-size:13px;color:var(--muted)">
+          Tip: Type natural questions like "Where is the CS lab?" or "How do I apply for a transcript?"
+        </div>
+      </aside>
+
+      <section class="panel chat">
+        <div class="messages" id="messages" aria-live="polite"></div>
+
+        <div class="composer">
+          <input id="user-input" placeholder="Ask a question about campus..." autocomplete="off"/>
+          <button class="btn" id="send">Send</button>
+        </div>
+      </section>
+    </div>
+
+    <footer>Made for demo • Edit the knowledgebase in <code>campusDB</code> within the script to customize.</footer>
+  </div>
+
+  <script>
+    /***** Simple in-browser campus database (mock data) *****/
+    const campusDB = {
+      name: 'Example University',
+      buildings: {
+        'Main Library': {location:'North quad, building B2', hours:'Mon-Fri 8:00-22:00, Sat-Sun 9:00-18:00',services:['Borrowing','Study rooms','Printing','Research help']},
+        'Computer Lab (CS Block)': {location:'East wing, 1st floor', hours:'Mon-Fri 8:30-20:00',services:['PCs','Specialized software','Teaching assistants']},
+        'Gymnasium': {location:'South campus', hours:'6:00-23:00',services:['Weights','Cardio','Basketball court']},
+      },
+      dining: {
+        'Central Canteen': {todayMenu:['Veg Biryani','Chicken Curry','Salad','Fruit'],hours:'7:30-20:00'},
+        'Coffee Hub': {todayMenu:['Espresso','Cappuccino','Sandwich'],hours:'8:00-18:00'}
+      },
+      schedules: {
+        // example schedule keyed by date (ISO) and department
+        '2025-09-13': [
+          {time:'09:00',title:'CS101 - Data Structures',location:'CS Block, Lab 3'},
+          {time:'11:00',title:'ENG201 - Technical Writing',location:'Hall A'},
+          {time:'14:00',title:'MATH220 - Linear Algebra',location:'Room 204'}
+        ]
+      },
+      admin: {
+        transcripts: 'To request transcripts, fill the online form at admin.example.edu/transcript and pay the processing fee. Allow 5-7 business days for processing.',
+        idCard: 'Visit Student Services with a photo and proof of enrollment to get a new ID card. Fee: $10.'
+      },
+      people: {
+        'registrar': {name:'Dr. Asha Rao',email:'asha.rao@example.edu',office:'Admin Block, 2nd floor'}
+      }
+    };
+
+    /***** UI helpers *****/
+    const messagesEl = document.getElementById('messages');
+    function appendMessage(text, who='bot', meta=''){
+      const div = document.createElement('div');
+      div.className = 'msg ' + (who==='user'?'user':'bot');
+      div.innerHTML = `<div>${escapeHtml(text)}</div>` + (meta?`<div class="meta">${escapeHtml(meta)}</div>`:'');
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+    function escapeHtml(s){return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}
+
+    /***** Simple intent detection + handlers *****/
+    function handleQuery(raw){
+      const q = raw.trim().toLowerCase();
+      // quick rules
+      if(!q) return appendMessage('Say something specific—e.g. "library hours" or "how to request transcript".');
+
+      // schedule-related
+      if(q.includes('schedule') || q.includes("today's") || q.includes('today')){
+        return respondWithSchedule();
+      }
+
+      // dining
+      if(q.includes('dining') || q.includes('menu') || q.includes('canteen') || q.includes('eat') || q.includes('food')){
+        return respondWithDining();
+      }
+
+      // library
+      if(q.includes('library') || q.includes('borrow') || q.includes('study room')){
+        return respondWithLibrary();
+      }
+
+      // admin procedures
+      if(q.includes('transcript') || q.includes('id card') || q.includes('enrollment') || q.includes('apply')){
+        return respondWithAdmin(q);
+      }
+
+      // locations / buildings
+      for(const b in campusDB.buildings){
+        if(q.includes(b.toLowerCase().split(' ')[0])){ // loose match on first word
+          return respondWithBuilding(b);
+        }
+      }
+
+      // people lookup
+      if(q.includes('registrar') || q.includes('who is registrar')){
+        const p = campusDB.people.registrar;
+        return appendMessage(`Registrar: ${p.name} — email: ${p.email} — office: ${p.office}`);
+      }
+
+      // fallback: try fuzzy search in db keys
+      const possible = fuzzyFind(q);
+      if(possible.length){
+        return appendMessage('I found these related items: ' + possible.join(', ') + '. Try asking about one.');
+      }
+
+      // else generic fallback
+      appendMessage("Sorry — I don't have that exact info yet. Try: 'library hours', 'today's schedule', or 'how to request transcript'.");
+    }
+
+    function respondWithSchedule(){
+      const today = new Date().toISOString().slice(0,10);
+      const items = campusDB.schedules[today] || [];
+      if(!items.length) return appendMessage('No classes/events found for today.');
+      let text = `Schedule for ${today}:\n` + items.map(i=>`• ${i.time} — ${i.title} (${i.location})`).join('\n');
+      appendMessage(text);
+    }
+
+    function respondWithDining(){
+      let lines = [];
+      for(const d in campusDB.dining){
+        const m = campusDB.dining[d];
+        lines.push(`${d} (${m.hours}) — Menu: ${m.todayMenu.join(', ')}`);
+      }
+      appendMessage(lines.join('\n'));
+    }
+
+    function respondWithLibrary(){
+      const lib = campusDB.buildings['Main Library'];
+      appendMessage(`Main Library — Location: ${lib.location} — Hours: ${lib.hours} — Services: ${lib.services.join(', ')}`);
+    }
+
+    function respondWithAdmin(q){
+      if(q.includes('transcript')) return appendMessage(campusDB.admin.transcripts);
+      if(q.includes('id card') || q.includes('idcard') || q.includes('identity')) return appendMessage(campusDB.admin.idCard);
+      return appendMessage('For administrative procedures, specify what you need — transcript, ID card, enrollment verification, etc.');
+    }
+
+    function respondWithBuilding(b){
+      const info = campusDB.buildings[b];
+      appendMessage(`${b} — ${info.location} — Hours: ${info.hours} — Services: ${info.services.join(', ')}`);
+    }
+
+    function fuzzyFind(q){
+      const results = [];
+      const keys = [ ...Object.keys(campusDB.buildings), ...Object.keys(campusDB.dining), ...Object.keys(campusDB.admin) ];
+      for(const k of keys){
+        if(k.toLowerCase().includes(q) || q.split(' ').some(w=>k.toLowerCase().includes(w))){ results.push(k); }
+      }
+      return results.slice(0,6);
+    }
+
+    /***** Populate KB list and wire quick actions *****/
+    function buildKB(){
+      const kb = document.getElementById('kb-list'); kb.innerHTML='';
+      // buildings
+      for(const b in campusDB.buildings){
+        const node = document.createElement('div'); node.className='kb-item';
+        node.innerHTML = `<strong>${b}</strong><div style="font-size:13px;color:var(--muted)">${campusDB.buildings[b].location}</div>`;
+        node.onclick = ()=>{ appendMessage(`Tell me about ${b}`,'user'); handleQuery(`where is ${b}`); };
+        kb.appendChild(node);
+      }
+      // dining
+      for(const d in campusDB.dining){
+        const node = document.createElement('div'); node.className='kb-item';
+        node.innerHTML = `<strong>${d}</strong><small> • ${campusDB.dining[d].hours}</small>`;
+        node.onclick = ()=>{ appendMessage(`What's the menu at ${d}?`,'user'); handleQuery(`menu ${d}`); };
+        kb.appendChild(node);
+      }
+      // admin
+      const adminNode = document.createElement('div'); adminNode.className='kb-item';
+      adminNode.innerHTML = `<strong>Administrative Procedures</strong><div style="font-size:13px;color:var(--muted)">transcripts, ID cards, enrollment</div>`;
+      adminNode.onclick = ()=>{ appendMessage('How do I request a transcript?','user'); handleQuery('transcript'); };
+      kb.appendChild(adminNode);
+    }
+
+    // wire buttons
+    document.getElementById('btn-schedule').onclick = ()=>{ appendMessage("Show today's schedule",'user'); handleQuery("today's schedule"); };
+    document.getElementById('btn-dining').onclick = ()=>{ appendMessage('Dining menu','user'); handleQuery('dining menu'); };
+    document.getElementById('btn-library').onclick = ()=>{ appendMessage('Library hours','user'); handleQuery('library hours'); };
+    document.getElementById('btn-reset').onclick = ()=>{ messagesEl.innerHTML=''; appendMessage('Hi — I am the campus assistant. Try: "library hours" or "how do I request transcripts?"'); };
+
+    // input
+    document.getElementById('send').onclick = ()=>{ const v=document.getElementById('user-input'); const t=v.value.trim(); if(!t) return; appendMessage(t,'user'); handleQuery(t); v.value=''; };
+    document.getElementById('user-input').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('send').click(); } });
+
+    // initial
+    buildKB(); appendMessage('Hi — I am the campus assistant. Try: "library hours" or "how do I request transcripts?"');
+
+    /***** OPTIONAL: Hook to real conversational AI (OpenAI or other)
+      - This is an example skeleton showing how you could forward the user's text to an AI model
+      - To use: replace the commented fetch with your server-side proxy that holds the API key.
+    */
+
+    async function askExternalAI(userText){
+      // Example NOTE: Do NOT put secret API keys in client-side code. Run this from a server.
+      /*
+      const resp = await fetch('/api/ai', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({prompt:userText, context:campusDB})
+      });
+      const data = await resp.json();
+      appendMessage(data.reply);
+      */
+      // For demo, just echo
+      appendMessage('AI mode (demo): ' + userText);
+    }
+
+    // example: if you want AI fallback for unknown queries
+    // modify handleQuery: if no match, call askExternalAI(raw)
+
+  </script>
+</body>
+</html>
